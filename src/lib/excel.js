@@ -248,9 +248,17 @@ export const lexoExcelin = (bajtet, hartat = null) => {
     if (!ws || !ws["!ref"]) continue;
     // sheet_to_json nis nga fillimi i zonës së fletës (p.sh. E2), jo nga rreshti 1 - për numrin e rreshtit në Excel.
     const zona = XLSX.utils.decode_range(ws["!ref"]);
+    // Formatimi deri në fund të fletës (1.048.576 rreshta) s'është e dhënë: lexohet vetëm deri te qeliza e fundit me vlerë.
+    let rreshtiIFundit = -1;
+    for (const adresa in ws) {
+      if (adresa[0] === "!" || ws[adresa].v == null || ws[adresa].v === "") continue;
+      rreshtiIFundit = Math.max(rreshtiIFundit, XLSX.utils.decode_cell(adresa).r);
+    }
+    if (rreshtiIFundit < 0) continue;
+    zona.e.r = Math.min(zona.e.r, rreshtiIFundit);
     const rreshtiIPare = zona.s.r;
     const kolonaEPare = zona.s.c;
-    const rreshtat = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: true, defval: null });
+    const rreshtat = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: true, defval: null, range: zona });
     if (!rreshtat.some((r) => r?.some((q) => q != null && q !== ""))) continue;
     const titujt = hartaERuajtur(hartat, emri, rreshtat) || gjejTitujt(rreshtat) || titujtNgaPermbajtja(rreshtat);
     const produktet = [];

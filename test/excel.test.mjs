@@ -103,3 +103,14 @@ test("disa Excel-a njëherësh: fletët e secilit me emrin e skedarit para, emri
   assert.deepEqual(dy.fletet.map((f) => [f.emriNeExcel, f.skedari]), [["Sheet1", 0], ["Sheet1", 1], ["Sheet1", 2]]);
   assert.equal(dy.fletet[1].produktet[0].name, "Buldak");
 });
+
+test("formatimi deri në fund të fletës s'numërohet si rreshta; numri i rreshtit mbetet si në Excel", () => {
+  const ws = XLSX.utils.aoa_to_sheet([["Emertimi", "Cmimi"], ["Mollë", 1.5], [], ["Dardhë", 2]], { origin: "B3" });
+  ws.B1048576 = { t: "s", v: "" };
+  ws["!ref"] = "B3:C1048576";
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Raft");
+  const [f] = lexoExcelin(XLSX.write(wb, { type: "array", bookType: "xlsx" })).fletet;
+  assert.deepEqual(f.produktet.map((p) => [p.nr, p.name]), [[4, "Mollë"], [6, "Dardhë"]]);
+  assert.equal(f.mostra.length, 4);
+});

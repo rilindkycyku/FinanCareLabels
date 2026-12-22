@@ -5,6 +5,7 @@ import { faArrowLeft, faArrowRight, faArrowsRotate, faCheck, faClockRotateLeft, 
 import PdfPamja, { PdfKanvasi } from "./components/PdfPamja";
 import LidhKolonat from "./components/LidhKolonat";
 import { FUSHAT, bashkoExcelat, celesiIHartes, lexoExcelin, meNdryshime, shablloniISugjeruar, shkronjaEKolones } from "./lib/excel";
+import { dritarjaERreshtave, pozitatERreshtave } from "./lib/dritarjaETabeles";
 import { opsionetEOrigjines } from "./lib/qmimore/origjina";
 import { eshteDesktop, lexoProduktet, listaEShablloneve, ruajProduktet } from "./lib/ruajtja";
 import { PRINTERI_I_SHFLETUESIT, fshiExcelin, lexoExcelatERuajtur, ruajExcelat } from "./lib/shfletuesi";
@@ -168,9 +169,11 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
 
   /* ---------- Excel-i ---------- */
 
-  const lexoSkedaret = useCallback(async ({ heshtur = false } = {}) => {
+  const bajtetEFundit = useRef(LISTE_BOSH); // përmbajtja e lexuar së fundi, për të mos e rilexuar kot
+  const lexoSkedaret = useCallback(async ({ heshtur = false, vetemNdryshimet = false } = {}) => {
     const lista = eshteDesktop ? skedaretRef.current.map((emri) => ({ emri })) : webExcelatRef.current;
     if (!lista.length) {
+      bajtetEFundit.current = LISTE_BOSH;
       setExcel(null);
       setGabimiExcel("");
       return;
@@ -178,20 +181,27 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
     if (!heshtur) setPoLexohet(true);
     try {
       const teLexuarat = [];
+      const tePerpunuarit = [];
       for (const { emri, bajtet: bajtetWeb } of lista) {
         const bajtet = eshteDesktop ? await window.labels.lexoExcel(emri) : bajtetWeb;
         const kush = lista.length > 1 ? `${emriISkedarit(emri)}: ` : "";
         if (!bajtet) throw new Error(`${kush}Skedari nuk u gjet. Zgjidheni përsëri.`);
         if (bajtet.gabim) throw new Error(kush + bajtet.gabim);
-        teLexuarat.push({ emri, rezultati: lexoExcelin(bajtet, hartatRef.current) });
+        tePerpunuarit.push({ emri, bajtet });
       }
+      const njesoj = (a, b) => a.emri === b?.emri && a.bajtet.length === b.bajtet.length && a.bajtet.every((v, i) => v === b.bajtet[i]);
+      const eFundit = bajtetEFundit.current;
+      if (vetemNdryshimet && eFundit.length === tePerpunuarit.length && tePerpunuarit.every((x, i) => njesoj(x, eFundit[i]))) return;
+      for (const { emri, bajtet } of tePerpunuarit) teLexuarat.push({ emri, rezultati: lexoExcelin(bajtet, hartatRef.current) });
       const iRi = bashkoExcelat(teLexuarat);
       if (!iRi.fletet.length) throw new Error(lista.length > 1 ? "Excel-at janë bosh: asnjë fletë me të dhëna." : "Excel-i është bosh: asnjë fletë me të dhëna.");
       setExcel(iRi);
+      bajtetEFundit.current = tePerpunuarit;
       setGabimiExcel("");
       setFletaAktive((f) => (iRi.fletet.some((x) => x.emri === f) ? f : (iRi.fletet.find((x) => x.produktet.length) || iRi.fletet[0]).emri));
     } catch (err) {
       if (!heshtur) {
+        bajtetEFundit.current = LISTE_BOSH;
         setExcel(null);
         setGabimiExcel(err?.message || String(err));
       }
@@ -254,10 +264,10 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
     setLidhja(null);
   };
 
-  // Kthimi nga Excel-i (pas ruajtjes) e rilexon vetë listën.
+  // Kthimi nga Excel-i (pas ruajtjes) e rilexon vetë listën - vetëm kur skedari ka ndryshuar.
   useEffect(() => {
     if (!skedari || !eshteDesktop) return undefined;
-    const neFokus = () => lexoSkedaret({ heshtur: true });
+    const neFokus = () => lexoSkedaret({ heshtur: true, vetemNdryshimet: true });
     window.addEventListener("focus", neFokus);
     return () => window.removeEventListener("focus", neFokus);
   }, [skedari, lexoSkedaret]);
@@ -478,29 +488,58 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
   // checkbox dhe flamur - të gjitha njëherësh e bllokonin programin dhe lëvizjen. Hapësirat sipër/poshtë mbajnë
   // lartësinë e plotë, që shiriti i lëvizjes të jetë i saktë.
   const tabelaRef = useRef(null);
-  const [dritarja, setDritarja] = useState({ lart: 0, lartesia: 900 });
-  const [lartesiaRreshtit, setLartesiaRreshtit] = useState(52);
+  const [dritarja, setDritarja] = useState({ lart: 0, lartesia: 900, gjeresia: 0 });
   const rafiLevizjes = useRef(0);
-  const vendosTabelen = useCallback((el) => {
-    tabelaRef.current = el;
-    if (el) setDritarja({ lart: el.scrollTop, lartesia: el.clientHeight || 900 });
-  }, []);
-  const neLevizje = (e) => {
-    const el = e.currentTarget;
+  const vezhguesiITabeles = useRef(null);
+  const matDritaren = useCallback(() => {
     cancelAnimationFrame(rafiLevizjes.current);
-    rafiLevizjes.current = requestAnimationFrame(() => setDritarja({ lart: el.scrollTop, lartesia: el.clientHeight || 900 }));
-  };
+    rafiLevizjes.current = requestAnimationFrame(() => {
+      const el = tabelaRef.current;
+      if (el) setDritarja({ lart: el.scrollTop, lartesia: el.clientHeight || 900, gjeresia: el.clientWidth });
+    });
+  }, []);
+  const vendosTabelen = useCallback(
+    (el) => {
+      tabelaRef.current = el;
+      vezhguesiITabeles.current?.disconnect();
+      if (!el) return;
+      setDritarja({ lart: el.scrollTop, lartesia: el.clientHeight || 900, gjeresia: el.clientWidth });
+      // Dritarja e zmadhuar tregon më shumë rreshta edhe pa lëvizur tabelën.
+      vezhguesiITabeles.current = new ResizeObserver(matDritaren);
+      vezhguesiITabeles.current.observe(el);
+    },
+    [matDritaren]
+  );
   const RRESHTA_SHTESE = 12;
-  const fillimiIRreshtave = Math.min(Math.max(0, Math.floor(dritarja.lart / lartesiaRreshtit) - RRESHTA_SHTESE), Math.max(0, teDukshmit.length - 1));
-  const fundiIRreshtave = Math.min(teDukshmit.length, Math.ceil((dritarja.lart + dritarja.lartesia) / lartesiaRreshtit) + RRESHTA_SHTESE);
+  // Lartësia e secilit rresht matet VETËM një herë (emrat e gjatë thyhen në disa rreshta). Një lartësi e vetme për të
+  // gjithë, e rimatur në çdo vizatim, ndërronte pa fund mes rreshtave të shkurtër e të lartë dhe React-i e zbardhte dritaren.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lartesite = useMemo(() => ({ matur: new Map(), baza: 52 }), [fletaAktive, redaktim, dritarja.gjeresia]);
+  const [matja, setMatja] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pozitat = useMemo(() => pozitatERreshtave(teDukshmit, lartesite.matur, lartesite.baza), [teDukshmit, lartesite, matja]);
+  const { fillimi: fillimiIRreshtave, fundi: fundiIRreshtave } = dritarjaERreshtave(pozitat, dritarja.lart, dritarja.lartesia, RRESHTA_SHTESE);
   const rreshtatNeEkran = useMemo(() => teDukshmit.slice(fillimiIRreshtave, fundiIRreshtave), [teDukshmit, fillimiIRreshtave, fundiIRreshtave]);
-  // Lartësia e vërtetë e rreshtit (me hapësirën mes rreshtave) matet pas vizatimit.
   useLayoutEffect(() => {
     const rreshtat = tabelaRef.current?.querySelectorAll("tbody tr[data-rr]");
-    if (!rreshtat || rreshtat.length < 2) return;
-    const h = rreshtat[1].offsetTop - rreshtat[0].offsetTop;
-    if (h > 10 && Math.abs(h - lartesiaRreshtit) > 0.5) setLartesiaRreshtit(h);
-  });
+    if (!rreshtat || rreshtat.length < 2) return undefined;
+    const { matur } = lartesite;
+    const eParaHere = !matur.size;
+    let teReja = 0;
+    // Me hapësirën mes rreshtave: nga fillimi i rreshtit te fillimi i tjetrit.
+    for (let i = 0; i < rreshtat.length - 1; i++) {
+      const nr = rreshtatNeEkran[i]?.nr;
+      const h = rreshtat[i + 1].offsetTop - rreshtat[i].offsetTop;
+      if (nr === undefined || matur.has(nr) || h <= 10) continue;
+      matur.set(nr, h);
+      teReja += 1;
+    }
+    if (!teReja) return undefined;
+    // Rreshtat ende të pamatur: mesatarja e të parëve.
+    if (eParaHere) lartesite.baza = [...matur.values()].reduce((a, b) => a + b, 0) / matur.size;
+    const raf = requestAnimationFrame(() => setMatja((m) => m + 1));
+    return () => cancelAnimationFrame(raf);
+  }, [rreshtatNeEkran, lartesite]);
   // Fletë tjetër ose kërkim i ri: tabela kthehet në krye.
   useEffect(() => {
     if (tabelaRef.current) tabelaRef.current.scrollTop = 0;
@@ -1065,7 +1104,7 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
                     </button>
                   </div>
                 )}
-                <div ref={vendosTabelen} onScroll={neLevizje} className="sp-table-container custom-scrollbar" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240, overflowY: "auto" }}>
+                <div ref={vendosTabelen} onScroll={matDritaren} className="sp-table-container custom-scrollbar" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240, overflowY: "auto" }}>
                   <Table hover variant="dark" size="sm" className="sp-table mb-0">
                     <thead>
                       <tr>
@@ -1101,7 +1140,7 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
                       ) : (
                         <>
                         {fillimiIRreshtave > 0 && (
-                          <tr className="lb-hapesira" aria-hidden="true" style={{ height: fillimiIRreshtave * lartesiaRreshtit }}>
+                          <tr className="lb-hapesira" aria-hidden="true" style={{ height: pozitat[fillimiIRreshtave] }}>
                             <td colSpan={11} />
                           </tr>
                         )}
@@ -1231,7 +1270,7 @@ export default function Printimi({ cilesimet, ndryshoCilesimet, mesazh, hapEdito
                           </tr>
                         ))}
                         {fundiIRreshtave < teDukshmit.length && (
-                          <tr className="lb-hapesira" aria-hidden="true" style={{ height: (teDukshmit.length - fundiIRreshtave) * lartesiaRreshtit }}>
+                          <tr className="lb-hapesira" aria-hidden="true" style={{ height: pozitat[teDukshmit.length] - pozitat[fundiIRreshtave] }}>
                             <td colSpan={11} />
                           </tr>
                         )}

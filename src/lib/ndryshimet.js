@@ -2,6 +2,14 @@
 // Versioni i ri shtohet në krye. build.ps1 e rrit versionin e patch-it në çdo ndërtim.
 export const NDRYSHIMET = [
   {
+    versioni: "1.0.8",
+    data: "2026-12-22",
+    pikat: [
+      ["Rregullim", "Dritarja s'zbardhet dhe s'bllokohet më te lista e produkteve: ndodhte gjatë lëvizjes ose te \"Ndrysho\", kur Excel-i kishte emra të gjatë që dalin në disa rreshta."],
+      ["Rregullim", "Kthimi nga Excel-i te programi s'e rilexon skedarin kur s'ka ndryshuar, dhe Excel-at me formatim deri në fund të fletës hapen më shpejt."],
+    ],
+  },
+  {
     versioni: "1.0.7",
     data: "2026-11-23",
     pikat: [
